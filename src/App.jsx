@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
   MapPin, Calendar, Wallet, Sparkles, Hotel,
-  Utensils, Compass, Bus, CheckSquare, ExternalLink,
+  Utensils, Compass, Bus, CheckSquare, Square, ExternalLink,
   Printer, RotateCcw, Clock, Loader2, AlertCircle,
-  Bookmark, Check, Trash2
+  Bookmark, Check, Trash2, Plus, Backpack
 } from 'lucide-react';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
@@ -29,6 +29,7 @@ export default function App() {
     }
   });
   const [activeTab, setActiveTab] = useState('days');
+  const [newItem, setNewItem] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -52,6 +53,42 @@ export default function App() {
   const handleDeleteTrip = (id, e) => {
     e.stopPropagation();
     setSavedTrips((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const updatePackingList = (updatedList) => {
+    setItinerary((prev) => ({ ...prev, packingList: updatedList }));
+    setSavedTrips((prev) =>
+      prev.map((t) =>
+        t.id === itinerary.id ? { ...t, packingList: updatedList } : t
+      )
+    );
+  };
+
+  const handleTogglePackingItem = (itemId) => {
+    const current = itinerary?.packingList || [];
+    const updated = current.map((item) =>
+      item.id === itemId ? { ...item, checked: !item.checked } : item
+    );
+    updatePackingList(updated);
+  };
+
+  const handleAddPackingItem = (e) => {
+    e.preventDefault();
+    const trimmed = newItem.trim();
+    if (!trimmed) return;
+    const current = itinerary?.packingList || [];
+    const updated = [
+      ...current,
+      { id: `${Date.now()}-${Math.random()}`, text: trimmed, checked: false },
+    ];
+    updatePackingList(updated);
+    setNewItem('');
+  };
+
+  const handleDeletePackingItem = (itemId) => {
+    const current = itinerary?.packingList || [];
+    const updated = current.filter((item) => item.id !== itemId);
+    updatePackingList(updated);
   };
 
   const handleSubmit = async (e) => {
@@ -121,7 +158,8 @@ Return ONLY valid JSON matching this exact structure:
     "gettingThere": "How to reach by train/flight/bus",
     "gettingAround": "Best local commute options and typical costs"
   },
-  "tips": ["Tip 1", "Tip 2", "Tip 3", "Tip 4"]
+  "tips": ["Tip 1", "Tip 2", "Tip 3", "Tip 4"],
+  "packingList": ["Essential item 1", "Essential item 2", "Essential item 3", "Essential item 4", "Essential item 5", "Essential item 6", "Essential item 7", "Essential item 8"]
 }`;
 
     try {
@@ -135,8 +173,15 @@ Return ONLY valid JSON matching this exact structure:
 
       const rawText = response.text.replace(/```json|```/g, '').trim();
       const data = JSON.parse(rawText);
+      const formattedPacking = (data.packingList || []).map((item, idx) => ({
+        id: `${Date.now()}-${idx}`,
+        text: typeof item === 'string' ? item : item.text,
+        checked: false,
+      }));
+
       setItinerary({
         ...data,
+        packingList: formattedPacking,
         id: Date.now(),
         savedAt: new Date().toLocaleDateString(),
       });
@@ -151,6 +196,12 @@ Return ONLY valid JSON matching this exact structure:
 
   const mapsUrl = (query) =>
     `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+
+  const packingList = itinerary?.packingList || [];
+  const packedCount = packingList.filter((i) => i.checked).length;
+  const packingProgress = packingList.length
+    ? Math.round((packedCount / packingList.length) * 100)
+    : 0;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -598,18 +649,105 @@ Return ONLY valid JSON matching this exact structure:
               </div>
             )}
 
-            {/* TAB 5: TIPS */}
+            {/* TAB 5: TIPS & INTERACTIVE PACKING CHECKLIST */}
             {activeTab === 'tips' && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-4">Smart Tips & Essentials</h2>
-                <ul className="space-y-3">
-                  {itinerary.tips?.map((tip, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5 text-slate-700">
-                      <CheckSquare className="w-5 h-5 text-orange-500 shrink-0 mt-0.5" />
-                      <span>{tip}</span>
-                    </li>
-                  ))}
-                </ul>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Packing Checklist */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                      <Backpack className="w-5 h-5 text-orange-500" />
+                      Packing Checklist
+                    </h2>
+                    <span className="text-xs font-semibold text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full">
+                      {packedCount} / {packingList.length} packed
+                    </span>
+                  </div>
+
+                  {/* Progress Bar */}
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-orange-500 transition-all duration-300"
+                      style={{ width: `${packingProgress}%` }}
+                    />
+                  </div>
+
+                  {/* Add Custom Item */}
+                  <form onSubmit={handleAddPackingItem} className="flex gap-2 print:hidden">
+                    <input
+                      type="text"
+                      placeholder="Add item (e.g., Power bank)..."
+                      value={newItem}
+                      onChange={(e) => setNewItem(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                    <button
+                      type="submit"
+                      className="flex items-center gap-1 bg-orange-500 hover:bg-orange-600 text-white px-3.5 py-2 rounded-xl text-sm font-semibold transition cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add
+                    </button>
+                  </form>
+
+                  {/* Checklist Items */}
+                  {packingList.length === 0 ? (
+                    <p className="text-sm text-slate-500">
+                      No packing items yet—add your own above!
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {packingList.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePackingItem(item.id)}
+                            className="flex items-center gap-2.5 text-left flex-1 cursor-pointer"
+                          >
+                            {item.checked ? (
+                              <CheckSquare className="w-5 h-5 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Square className="w-5 h-5 text-slate-400 shrink-0" />
+                            )}
+                            <span
+                              className={`text-sm ${
+                                item.checked
+                                  ? 'line-through text-slate-400'
+                                  : 'text-slate-700 font-medium'
+                              }`}
+                            >
+                              {item.text}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePackingItem(item.id)}
+                            className="text-slate-300 hover:text-red-500 p-1 rounded-lg transition cursor-pointer print:hidden"
+                            title="Remove item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Smart Travel Tips */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+                  <h2 className="text-lg font-bold text-slate-900 mb-4">Smart Travel Tips</h2>
+                  <ul className="space-y-3">
+                    {itinerary.tips?.map((tip, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-slate-700 text-sm">
+                        <CheckSquare className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
+                        <span>{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             )}
           </div>
