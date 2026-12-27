@@ -1,14 +1,53 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
   MapPin, Calendar, Wallet, Sparkles, Hotel,
   Utensils, Compass, Bus, CheckSquare, Square, ExternalLink,
   Printer, RotateCcw, Clock, Loader2, AlertCircle,
-  Bookmark, Check, Trash2, Plus, Backpack
+  Bookmark, Check, Trash2, Plus, Backpack, Palette, Upload, X
 } from 'lucide-react';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 const STORAGE_KEY = 'tripcraft_saved_trips';
+const BG_STORAGE_KEY = 'tripcraft_background';
+
+const BG_PRESETS = [
+  {
+    id: 'orange',
+    name: 'Minimal Orange',
+    swatch: 'bg-gradient-to-br from-orange-200 via-orange-50 to-slate-50',
+    wrapperClass: 'bg-slate-50',
+    accent: 'orange',
+  },
+  {
+    id: 'slate',
+    name: 'Clean Slate',
+    swatch: 'bg-gradient-to-br from-slate-200 to-slate-50',
+    wrapperClass: 'bg-slate-100',
+    accent: 'none',
+  },
+  {
+    id: 'ocean',
+    name: 'Ocean Mist',
+    swatch: 'bg-gradient-to-br from-sky-200 via-cyan-50 to-slate-50',
+    wrapperClass: 'bg-sky-50/70',
+    accent: 'ocean',
+  },
+  {
+    id: 'sage',
+    name: 'Sage Calm',
+    swatch: 'bg-gradient-to-br from-emerald-200 via-emerald-50 to-slate-50',
+    wrapperClass: 'bg-emerald-50/60',
+    accent: 'sage',
+  },
+  {
+    id: 'midnight',
+    name: 'Midnight',
+    swatch: 'bg-gradient-to-br from-slate-800 to-slate-950',
+    wrapperClass: 'bg-slate-900',
+    accent: 'midnight',
+  },
+];
 
 export default function App() {
   const [form, setForm] = useState({
@@ -28,10 +67,20 @@ export default function App() {
       return [];
     }
   });
+  const [bgConfig, setBgConfig] = useState(() => {
+    try {
+      const stored = localStorage.getItem(BG_STORAGE_KEY);
+      return stored ? JSON.parse(stored) : { type: 'preset', id: 'orange' };
+    } catch {
+      return { type: 'preset', id: 'orange' };
+    }
+  });
+  const [showBgMenu, setShowBgMenu] = useState(false);
   const [activeTab, setActiveTab] = useState('days');
   const [newItem, setNewItem] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -40,6 +89,45 @@ export default function App() {
       console.error('Failed to save trips:', err);
     }
   }, [savedTrips]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BG_STORAGE_KEY, JSON.stringify(bgConfig));
+    } catch (err) {
+      console.error('Failed to save background:', err);
+    }
+  }, [bgConfig]);
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxWidth = 1600;
+        const scale = Math.min(1, maxWidth / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        setBgConfig({ type: 'image', dataUrl: compressedDataUrl });
+        setShowBgMenu(false);
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const activePreset =
+    BG_PRESETS.find((p) => p.id === bgConfig.id) || BG_PRESETS[0];
+  const isDarkBg =
+    (bgConfig.type === 'preset' && bgConfig.id === 'midnight') ||
+    bgConfig.type === 'image';
 
   const isCurrentTripSaved = itinerary
     ? savedTrips.some((t) => t.id === itinerary.id)
@@ -204,10 +292,41 @@ Return ONLY valid JSON matching this exact structure:
     : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div
+      className={`min-h-screen relative overflow-x-hidden text-slate-900 transition-colors duration-300 ${
+        bgConfig.type === 'preset' ? activePreset.wrapperClass : 'bg-slate-900'
+      }`}
+      style={
+        bgConfig.type === 'image'
+          ? {
+              backgroundImage: `url(${bgConfig.dataUrl})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              backgroundAttachment: 'fixed',
+            }
+          : undefined
+      }
+    >
+      {/* Subtle Background Accents / Image Overlay */}
+      {bgConfig.type === 'image' && (
+        <div className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] pointer-events-none print:hidden" />
+      )}
+      {bgConfig.type === 'preset' && activePreset.accent === 'orange' && (
+        <div className="fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-orange-100/75 via-amber-50/35 to-transparent pointer-events-none print:hidden" />
+      )}
+      {bgConfig.type === 'preset' && activePreset.accent === 'ocean' && (
+        <div className="fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-sky-200/60 via-cyan-50/30 to-transparent pointer-events-none print:hidden" />
+      )}
+      {bgConfig.type === 'preset' && activePreset.accent === 'sage' && (
+        <div className="fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-emerald-200/50 via-emerald-50/30 to-transparent pointer-events-none print:hidden" />
+      )}
+      {bgConfig.type === 'preset' && activePreset.accent === 'midnight' && (
+        <div className="fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-orange-500/15 via-slate-900/0 to-transparent pointer-events-none print:hidden" />
+      )}
+
       {/* Minimal Orange Top Header */}
-      <header className="bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-sm print:hidden">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+      <header className="relative z-20 bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-sm print:hidden">
+        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-2">
           <div
             onClick={() => setItinerary(null)}
             className="flex items-center gap-2 font-bold text-xl tracking-tight cursor-pointer"
@@ -215,58 +334,149 @@ Return ONLY valid JSON matching this exact structure:
             <Compass className="w-6 h-6" />
             <span>TripCraft</span>
           </div>
-          {itinerary && (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleSaveTrip}
-                disabled={isCurrentTripSaved}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${
-                  isCurrentTripSaved
-                    ? 'bg-emerald-500 text-white cursor-default'
-                    : 'bg-white/15 hover:bg-white/25 text-white'
-                }`}
-              >
-                {isCurrentTripSaved ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    Saved
-                  </>
-                ) : (
-                  <>
-                    <Bookmark className="w-4 h-4" />
-                    Save Trip
-                  </>
+
+          <div className="flex items-center gap-2 relative">
+            {/* Theme / Background Picker Button */}
+            <button
+              type="button"
+              onClick={() => setShowBgMenu((prev) => !prev)}
+              className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer"
+              title="Customize background"
+            >
+              <Palette className="w-4 h-4" />
+              <span className="hidden sm:inline">Theme</span>
+            </button>
+
+            {itinerary && (
+              <>
+                <button
+                  onClick={handleSaveTrip}
+                  disabled={isCurrentTripSaved}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${
+                    isCurrentTripSaved
+                      ? 'bg-emerald-500 text-white cursor-default'
+                      : 'bg-white/15 hover:bg-white/25 text-white'
+                  }`}
+                >
+                  {isCurrentTripSaved ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span className="hidden sm:inline">Saved</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="w-4 h-4" />
+                      <span className="hidden sm:inline">Save</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={() => window.print()}
+                  className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span className="hidden sm:inline">PDF</span>
+                </button>
+                <button
+                  onClick={() => setItinerary(null)}
+                  className="flex items-center gap-1.5 bg-white text-orange-600 hover:bg-orange-50 px-3 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  New
+                </button>
+              </>
+            )}
+
+            {/* Background Picker Dropdown */}
+            {showBgMenu && (
+              <div className="absolute right-0 top-12 w-72 bg-white text-slate-900 rounded-2xl shadow-xl border border-slate-200 p-4 z-50">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-sm font-bold text-slate-800">Background Style</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowBgMenu(false)}
+                    className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-5 gap-2 mb-4">
+                  {BG_PRESETS.map((preset) => {
+                    const isSelected =
+                      bgConfig.type === 'preset' && bgConfig.id === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setBgConfig({ type: 'preset', id: preset.id });
+                          setShowBgMenu(false);
+                        }}
+                        title={preset.name}
+                        className={`h-10 rounded-xl border-2 transition cursor-pointer ${preset.swatch} ${
+                          isSelected
+                            ? 'border-orange-500 ring-2 ring-orange-200'
+                            : 'border-slate-200 hover:border-slate-300'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-dashed border-slate-300 hover:border-orange-400 hover:bg-orange-50/50 text-sm font-semibold text-slate-700 transition cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 text-orange-500" />
+                  Upload Custom Photo
+                </button>
+
+                {bgConfig.type === 'image' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBgConfig({ type: 'preset', id: 'orange' });
+                      setShowBgMenu(false);
+                    }}
+                    className="w-full mt-2 py-1.5 text-xs font-semibold text-slate-500 hover:text-orange-600 transition cursor-pointer"
+                  >
+                    Reset to Default
+                  </button>
                 )}
-              </button>
-              <button
-                onClick={() => window.print()}
-                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                Save PDF
-              </button>
-              <button
-                onClick={() => setItinerary(null)}
-                className="flex items-center gap-1.5 bg-white text-orange-600 hover:bg-orange-50 px-3 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                New Trip
-              </button>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-8">
+      <main className="relative z-10 max-w-5xl mx-auto px-4 py-8">
         {!itinerary ? (
           /* TRIP INPUT FORM */
           <div className="max-w-2xl mx-auto space-y-8">
             <div>
               <div className="text-center mb-8">
-                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+                <h1
+                  className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${
+                    isDarkBg ? 'text-white drop-shadow-sm' : 'text-slate-900'
+                  }`}
+                >
                   Plan your entire trip in seconds
                 </h1>
-                <p className="text-slate-500 mt-2">
+                <p
+                  className={`mt-2 ${
+                    isDarkBg ? 'text-slate-200' : 'text-slate-600'
+                  }`}
+                >
                   Enter your destination, days, and budget to get real hotels, places to visit, food, and a full cost breakdown.
                 </p>
               </div>
@@ -280,7 +490,7 @@ Return ONLY valid JSON matching this exact structure:
 
               <form
                 onSubmit={handleSubmit}
-                className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-5"
+                className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-200/80 p-6 sm:p-8 space-y-5"
               >
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">
@@ -294,7 +504,7 @@ Return ONLY valid JSON matching this exact structure:
                       placeholder="e.g., Manali, Goa, Jaipur, Tokyo..."
                       value={form.destination}
                       onChange={(e) => setForm({ ...form, destination: e.target.value })}
-                      className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                      className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                     />
                   </div>
                 </div>
@@ -313,7 +523,7 @@ Return ONLY valid JSON matching this exact structure:
                         required
                         value={form.days}
                         onChange={(e) => setForm({ ...form, days: e.target.value })}
-                        className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                        className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                       />
                     </div>
                   </div>
@@ -338,7 +548,7 @@ Return ONLY valid JSON matching this exact structure:
                         required
                         value={form.budget}
                         onChange={(e) => setForm({ ...form, budget: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                       />
                     </div>
                   </div>
@@ -413,7 +623,11 @@ Return ONLY valid JSON matching this exact structure:
             {/* SAVED TRIPS SECTION */}
             {savedTrips.length > 0 && (
               <div className="space-y-3">
-                <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <h2
+                  className={`text-lg font-bold flex items-center gap-2 ${
+                    isDarkBg ? 'text-white' : 'text-slate-800'
+                  }`}
+                >
                   <Bookmark className="w-5 h-5 text-orange-500" />
                   Saved Trips ({savedTrips.length})
                 </h2>
@@ -425,7 +639,7 @@ Return ONLY valid JSON matching this exact structure:
                         setItinerary(trip);
                         setActiveTab('days');
                       }}
-                      className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm hover:border-orange-400 transition cursor-pointer flex items-start justify-between gap-3"
+                      className="bg-white/95 backdrop-blur-sm rounded-xl border border-slate-200 p-4 shadow-sm hover:border-orange-400 transition cursor-pointer flex items-start justify-between gap-3"
                     >
                       <div>
                         <h3 className="font-bold text-slate-900">
@@ -453,7 +667,7 @@ Return ONLY valid JSON matching this exact structure:
           /* ITINERARY DASHBOARD */
           <div className="space-y-6">
             {/* Trip Overview Card */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-6 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <span className="inline-block text-xs font-semibold uppercase tracking-wider text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full mb-2">
@@ -490,7 +704,7 @@ Return ONLY valid JSON matching this exact structure:
                     className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer ${
                       activeTab === tab.id
                         ? 'bg-orange-500 text-white shadow-sm'
-                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                        : 'bg-white/95 text-slate-600 border border-slate-200 hover:bg-slate-50'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -504,7 +718,7 @@ Return ONLY valid JSON matching this exact structure:
             {activeTab === 'days' && (
               <div className="space-y-4">
                 {itinerary.dailyPlan?.map((day) => (
-                  <div key={day.day} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                  <div key={day.day} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
                       <h2 className="text-lg font-bold text-slate-900">
                         Day {day.day}: {day.title}
@@ -549,7 +763,7 @@ Return ONLY valid JSON matching this exact structure:
             {activeTab === 'hotels' && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {itinerary.hotels?.map((hotel, idx) => (
-                  <div key={idx} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                  <div key={idx} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
                     <div>
                       <span className="text-xs font-semibold text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full">
                         {hotel.tier}
@@ -589,7 +803,7 @@ Return ONLY valid JSON matching this exact structure:
             {activeTab === 'food' && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {itinerary.foodSpots?.map((spot, idx) => (
-                  <div key={idx} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                  <div key={idx} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm">
                     <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">
                       {spot.meal}
                     </span>
@@ -616,7 +830,7 @@ Return ONLY valid JSON matching this exact structure:
             {/* TAB 4: BUDGET & TRANSPORT */}
             {activeTab === 'budget' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                   <h2 className="text-lg font-bold text-slate-900">Budget Breakdown</h2>
                   {itinerary.budgetBreakdown?.map((item, idx) => (
                     <div key={idx}>
@@ -633,7 +847,7 @@ Return ONLY valid JSON matching this exact structure:
                   ))}
                 </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                   <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                     <Bus className="w-5 h-5 text-orange-500" /> Getting Around
                   </h2>
@@ -653,7 +867,7 @@ Return ONLY valid JSON matching this exact structure:
             {activeTab === 'tips' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Packing Checklist */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                   <div className="flex items-center justify-between">
                     <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                       <Backpack className="w-5 h-5 text-orange-500" />
@@ -737,7 +951,7 @@ Return ONLY valid JSON matching this exact structure:
                 </div>
 
                 {/* Smart Travel Tips */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+                <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-6 shadow-sm">
                   <h2 className="text-lg font-bold text-slate-900 mb-4">Smart Travel Tips</h2>
                   <ul className="space-y-3">
                     {itinerary.tips?.map((tip, idx) => (
