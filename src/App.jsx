@@ -4,12 +4,23 @@ import {
   MapPin, Calendar, Wallet, Sparkles, Hotel,
   Utensils, Compass, Bus, CheckSquare, Square, ExternalLink,
   Printer, RotateCcw, Clock, Loader2, AlertCircle,
-  Bookmark, Check, Trash2, Plus, Backpack, Palette, Upload, X
+  Bookmark, Check, Trash2, Plus, Backpack, Palette, Upload, X, Globe
 } from 'lucide-react';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 const STORAGE_KEY = 'tripcraft_saved_trips';
 const BG_STORAGE_KEY = 'tripcraft_background';
+
+const FAMOUS_PLACES = [
+  { id: 'paris', name: 'Paris', subtitle: 'Eiffel Tower, France', wiki: 'Eiffel Tower', gradient: 'from-rose-500 to-orange-500' },
+  { id: 'santorini', name: 'Santorini', subtitle: 'Aegean Sea, Greece', wiki: 'Santorini', gradient: 'from-sky-500 to-blue-600' },
+  { id: 'agra', name: 'Agra', subtitle: 'Taj Mahal, India', wiki: 'Taj Mahal', gradient: 'from-amber-500 to-orange-600' },
+  { id: 'kyoto', name: 'Tokyo & Fuji', subtitle: 'Mount Fuji, Japan', wiki: 'Mount Fuji', gradient: 'from-indigo-500 to-purple-600' },
+  { id: 'swiss', name: 'Swiss Alps', subtitle: 'Matterhorn, Switzerland', wiki: 'Matterhorn', gradient: 'from-cyan-500 to-teal-600' },
+  { id: 'bali', name: 'Bali', subtitle: 'Tanah Lot, Indonesia', wiki: 'Tanah Lot', gradient: 'from-emerald-500 to-teal-600' },
+  { id: 'goa', name: 'Goa', subtitle: 'Beaches, India', wiki: 'Goa', gradient: 'from-orange-500 to-amber-500' },
+  { id: 'rome', name: 'Rome', subtitle: 'Colosseum, Italy', wiki: 'Colosseum', gradient: 'from-amber-600 to-red-600' },
+];
 
 const BG_PRESETS = [
   {
@@ -49,6 +60,24 @@ const BG_PRESETS = [
   },
 ];
 
+async function fetchPlaceImage(query) {
+  if (!query) return null;
+  try {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+      query
+    )}&gsrlimit=1&prop=pageimages&pithumbsize=1200&format=json&origin=*`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const pages = data?.query?.pages;
+    if (!pages) return null;
+    const firstPage = Object.values(pages)[0];
+    return firstPage?.thumbnail?.source || null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [form, setForm] = useState({
     destination: '',
@@ -59,6 +88,8 @@ export default function App() {
     vibe: 'Adventure',
   });
   const [itinerary, setItinerary] = useState(null);
+  const [heroImage, setHeroImage] = useState(null);
+  const [placeImages, setPlaceImages] = useState({});
   const [savedTrips, setSavedTrips] = useState(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -81,6 +112,39 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
+
+  // Load real photos for the famous world places showcase
+  useEffect(() => {
+    let active = true;
+    FAMOUS_PLACES.forEach(async (place) => {
+      const imgUrl = await fetchPlaceImage(place.wiki);
+      if (active && imgUrl) {
+        setPlaceImages((prev) => ({ ...prev, [place.id]: imgUrl }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load hero photo whenever an itinerary is opened
+  useEffect(() => {
+    if (!itinerary?.destination) {
+      setHeroImage(null);
+      return;
+    }
+    if (itinerary.heroImage) {
+      setHeroImage(itinerary.heroImage);
+      return;
+    }
+    let active = true;
+    fetchPlaceImage(itinerary.destination).then((imgUrl) => {
+      if (active) setHeroImage(imgUrl);
+    });
+    return () => {
+      active = false;
+    };
+  }, [itinerary]);
 
   useEffect(() => {
     try {
@@ -135,7 +199,7 @@ export default function App() {
 
   const handleSaveTrip = () => {
     if (!itinerary || isCurrentTripSaved) return;
-    setSavedTrips((prev) => [itinerary, ...prev]);
+    setSavedTrips((prev) => [{ ...itinerary, heroImage }, ...prev]);
   };
 
   const handleDeleteTrip = (id, e) => {
@@ -251,13 +315,16 @@ Return ONLY valid JSON matching this exact structure:
 }`;
 
     try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-        },
-      });
+      const [response, fetchedImg] = await Promise.all([
+        ai.models.generateContent({
+          model: 'gemini-3.5-flash-lite',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+          },
+        }),
+        fetchPlaceImage(form.destination),
+      ]);
 
       const rawText = response.text.replace(/```json|```/g, '').trim();
       const data = JSON.parse(rawText);
@@ -267,8 +334,10 @@ Return ONLY valid JSON matching this exact structure:
         checked: false,
       }));
 
+      setHeroImage(fetchedImg);
       setItinerary({
         ...data,
+        heroImage: fetchedImg,
         packingList: formattedPacking,
         id: Date.now(),
         savedAt: new Date().toLocaleDateString(),
@@ -309,7 +378,7 @@ Return ONLY valid JSON matching this exact structure:
     >
       {/* Subtle Background Accents / Image Overlay */}
       {bgConfig.type === 'image' && (
-        <div className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] pointer-events-none print:hidden" />
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px] pointer-events-none print:hidden" />
       )}
       {bgConfig.type === 'preset' && activePreset.accent === 'orange' && (
         <div className="fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-orange-100/75 via-amber-50/35 to-transparent pointer-events-none print:hidden" />
@@ -389,7 +458,7 @@ Return ONLY valid JSON matching this exact structure:
 
             {/* Background Picker Dropdown */}
             {showBgMenu && (
-              <div className="absolute right-0 top-12 w-72 bg-white text-slate-900 rounded-2xl shadow-xl border border-slate-200 p-4 z-50">
+              <div className="absolute right-0 top-12 w-80 bg-white text-slate-900 rounded-2xl shadow-xl border border-slate-200 p-4 z-50">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-bold text-slate-800">Background Style</span>
                   <button
@@ -401,6 +470,8 @@ Return ONLY valid JSON matching this exact structure:
                   </button>
                 </div>
 
+                {/* Color Presets */}
+                <p className="text-xs font-semibold text-slate-500 mb-2">Minimal Colors</p>
                 <div className="grid grid-cols-5 gap-2 mb-4">
                   {BG_PRESETS.map((preset) => {
                     const isSelected =
@@ -414,12 +485,49 @@ Return ONLY valid JSON matching this exact structure:
                           setShowBgMenu(false);
                         }}
                         title={preset.name}
-                        className={`h-10 rounded-xl border-2 transition cursor-pointer ${preset.swatch} ${
+                        className={`h-9 rounded-xl border-2 transition cursor-pointer ${preset.swatch} ${
                           isSelected
                             ? 'border-orange-500 ring-2 ring-orange-200'
                             : 'border-slate-200 hover:border-slate-300'
                         }`}
                       />
+                    );
+                  })}
+                </div>
+
+                {/* World Landmark Scenic Backgrounds */}
+                <p className="text-xs font-semibold text-slate-500 mb-2">Famous World Views</p>
+                <div className="grid grid-cols-4 gap-2 mb-4">
+                  {FAMOUS_PLACES.slice(0, 4).map((place) => {
+                    const img = placeImages[place.id];
+                    return (
+                      <button
+                        key={place.id}
+                        type="button"
+                        disabled={!img}
+                        onClick={() => {
+                          if (!img) return;
+                          setBgConfig({ type: 'image', dataUrl: img });
+                          setShowBgMenu(false);
+                        }}
+                        title={`Set ${place.name} background`}
+                        className={`relative h-12 rounded-xl overflow-hidden border-2 transition cursor-pointer bg-gradient-to-br ${place.gradient} ${
+                          bgConfig.type === 'image' && bgConfig.dataUrl === img
+                            ? 'border-orange-500 ring-2 ring-orange-200'
+                            : 'border-slate-200 hover:border-orange-300'
+                        }`}
+                      >
+                        {img && (
+                          <img
+                            src={img}
+                            alt={place.name}
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                        <span className="absolute inset-x-0 bottom-0 bg-black/55 text-[10px] font-semibold text-white py-0.5 truncate px-1">
+                          {place.name}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -461,10 +569,10 @@ Return ONLY valid JSON matching this exact structure:
 
       <main className="relative z-10 max-w-5xl mx-auto px-4 py-8">
         {!itinerary ? (
-          /* TRIP INPUT FORM */
-          <div className="max-w-2xl mx-auto space-y-8">
-            <div>
-              <div className="text-center mb-8">
+          /* HOME SCREEN */
+          <div className="space-y-10">
+            <div className="max-w-2xl mx-auto space-y-6">
+              <div className="text-center">
                 <h1
                   className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${
                     isDarkBg ? 'text-white drop-shadow-sm' : 'text-slate-900'
@@ -482,7 +590,7 @@ Return ONLY valid JSON matching this exact structure:
               </div>
 
               {error && (
-                <div className="mb-4 flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
+                <div className="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
                   <AlertCircle className="w-5 h-5 shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -490,7 +598,7 @@ Return ONLY valid JSON matching this exact structure:
 
               <form
                 onSubmit={handleSubmit}
-                className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-200/80 p-6 sm:p-8 space-y-5"
+                className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-md border border-slate-200/80 p-6 sm:p-8 space-y-5"
               >
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">
@@ -501,7 +609,7 @@ Return ONLY valid JSON matching this exact structure:
                     <input
                       type="text"
                       required
-                      placeholder="e.g., Manali, Goa, Jaipur, Tokyo..."
+                      placeholder="e.g., Manali, Goa, Paris, Tokyo..."
                       value={form.destination}
                       onChange={(e) => setForm({ ...form, destination: e.target.value })}
                       className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
@@ -620,6 +728,56 @@ Return ONLY valid JSON matching this exact structure:
               </form>
             </div>
 
+            {/* FAMOUS PLACES IN THE WORLD GALLERY */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2
+                  className={`text-lg font-bold flex items-center gap-2 ${
+                    isDarkBg ? 'text-white' : 'text-slate-800'
+                  }`}
+                >
+                  <Globe className="w-5 h-5 text-orange-500" />
+                  Explore Famous Places Around the World
+                </h2>
+                <span
+                  className={`text-xs font-medium ${
+                    isDarkBg ? 'text-slate-300' : 'text-slate-500'
+                  }`}
+                >
+                  Click a place to plan
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {FAMOUS_PLACES.map((place) => (
+                  <button
+                    key={place.id}
+                    type="button"
+                    onClick={() => {
+                      setForm((prev) => ({ ...prev, destination: place.name }));
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`group relative h-40 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 text-left cursor-pointer bg-gradient-to-br ${place.gradient}`}
+                  >
+                    {placeImages[place.id] && (
+                      <img
+                        src={placeImages[place.id]}
+                        alt={place.name}
+                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 p-3.5 text-white">
+                      <h3 className="font-bold text-base leading-tight">{place.name}</h3>
+                      <p className="text-xs text-white/80 mt-0.5 flex items-center gap-1">
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{place.subtitle}</span>
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* SAVED TRIPS SECTION */}
             {savedTrips.length > 0 && (
               <div className="space-y-3">
@@ -631,7 +789,7 @@ Return ONLY valid JSON matching this exact structure:
                   <Bookmark className="w-5 h-5 text-orange-500" />
                   Saved Trips ({savedTrips.length})
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   {savedTrips.map((trip) => (
                     <div
                       key={trip.id}
@@ -639,24 +797,35 @@ Return ONLY valid JSON matching this exact structure:
                         setItinerary(trip);
                         setActiveTab('days');
                       }}
-                      className="bg-white/95 backdrop-blur-sm rounded-xl border border-slate-200 p-4 shadow-sm hover:border-orange-400 transition cursor-pointer flex items-start justify-between gap-3"
+                      className="group relative rounded-2xl overflow-hidden border border-slate-200 bg-white/95 shadow-sm hover:shadow-md hover:border-orange-400 transition cursor-pointer"
                     >
-                      <div>
-                        <h3 className="font-bold text-slate-900">
-                          {trip.days} Days in {trip.destination}
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1">
-                          {trip.vibe} • {trip.groupType} • {trip.currency}
-                          {Number(trip.budget).toLocaleString()}
-                        </p>
+                      {trip.heroImage && (
+                        <div className="h-24 w-full overflow-hidden bg-slate-200">
+                          <img
+                            src={trip.heroImage}
+                            alt={trip.destination}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </div>
+                      )}
+                      <div className="p-4 flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-bold text-slate-900 capitalize">
+                            {trip.days} Days in {trip.destination}
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-1">
+                            {trip.vibe} • {trip.groupType} • {trip.currency}
+                            {Number(trip.budget).toLocaleString()}
+                          </p>
+                        </div>
+                        <button
+                          onClick={(e) => handleDeleteTrip(trip.id, e)}
+                          title="Delete saved trip"
+                          className="text-slate-400 hover:text-red-500 p-1 rounded-lg transition cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
-                      <button
-                        onClick={(e) => handleDeleteTrip(trip.id, e)}
-                        title="Delete saved trip"
-                        className="text-slate-400 hover:text-red-500 p-1 rounded-lg transition cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
                     </div>
                   ))}
                 </div>
@@ -666,21 +835,33 @@ Return ONLY valid JSON matching this exact structure:
         ) : (
           /* ITINERARY DASHBOARD */
           <div className="space-y-6">
-            {/* Trip Overview Card */}
-            <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-6 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <span className="inline-block text-xs font-semibold uppercase tracking-wider text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full mb-2">
+            {/* Cinematic Destination Hero Banner */}
+            <div className="relative rounded-3xl overflow-hidden shadow-lg border border-white/20 min-h-[240px] flex items-end bg-gradient-to-br from-orange-500 via-amber-600 to-slate-900">
+              {heroImage && (
+                <img
+                  src={heroImage}
+                  alt={itinerary.destination}
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/50 to-black/20" />
+              <div className="relative z-10 w-full p-6 sm:p-8 flex flex-wrap items-end justify-between gap-4 text-white">
+                <div className="max-w-2xl">
+                  <span className="inline-block text-xs font-semibold uppercase tracking-wider text-orange-200 bg-orange-500/30 backdrop-blur-md border border-orange-300/30 px-3 py-1 rounded-full mb-3">
                     {itinerary.vibe} • {itinerary.groupType}
                   </span>
-                  <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                  <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight capitalize drop-shadow-sm">
                     {itinerary.days} Days in {itinerary.destination}
                   </h1>
-                  <p className="text-slate-600 mt-1">{itinerary.summary}</p>
+                  <p className="text-slate-200 mt-2 text-sm sm:text-base leading-relaxed">
+                    {itinerary.summary}
+                  </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-right">
-                  <div className="text-xs text-slate-500 font-medium">Total Budget</div>
-                  <div className="text-2xl font-extrabold text-slate-900">
+                <div className="bg-white/15 backdrop-blur-md border border-white/25 rounded-2xl px-5 py-3.5 text-right shrink-0">
+                  <div className="text-xs text-orange-100 font-medium uppercase tracking-wide">
+                    Total Budget
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
                     {itinerary.currency}{Number(itinerary.budget).toLocaleString()}
                   </div>
                 </div>
@@ -703,8 +884,8 @@ Return ONLY valid JSON matching this exact structure:
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer ${
                       activeTab === tab.id
-                        ? 'bg-orange-500 text-white shadow-sm'
-                        : 'bg-white/95 text-slate-600 border border-slate-200 hover:bg-slate-50'
+                        ? 'bg-orange-500 text-white shadow-md'
+                        : 'bg-white/95 text-slate-700 border border-slate-200 hover:bg-white'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -718,7 +899,7 @@ Return ONLY valid JSON matching this exact structure:
             {activeTab === 'days' && (
               <div className="space-y-4">
                 {itinerary.dailyPlan?.map((day) => (
-                  <div key={day.day} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm">
+                  <div key={day.day} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
                       <h2 className="text-lg font-bold text-slate-900">
                         Day {day.day}: {day.title}
@@ -729,7 +910,7 @@ Return ONLY valid JSON matching this exact structure:
                     </div>
                     <div className="space-y-4">
                       {day.slots?.map((slot, idx) => (
-                        <div key={idx} className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pl-4 border-l-2 border-orange-300">
+                        <div key={idx} className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pl-4 border-l-2 border-orange-400">
                           <div>
                             <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-600">
                               <Clock className="w-3.5 h-3.5" />
@@ -763,7 +944,7 @@ Return ONLY valid JSON matching this exact structure:
             {activeTab === 'hotels' && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {itinerary.hotels?.map((hotel, idx) => (
-                  <div key={idx} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                  <div key={idx} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
                     <div>
                       <span className="text-xs font-semibold text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full">
                         {hotel.tier}
@@ -803,7 +984,7 @@ Return ONLY valid JSON matching this exact structure:
             {activeTab === 'food' && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {itinerary.foodSpots?.map((spot, idx) => (
-                  <div key={idx} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm">
+                  <div key={idx} className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition">
                     <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">
                       {spot.meal}
                     </span>
