@@ -60,6 +60,130 @@ const BG_PRESETS = [
   },
 ];
 
+function WorldLandmarksBackdrop({ isDark }) {
+  return (
+    <div
+      className="fixed inset-x-0 bottom-0 pointer-events-none select-none overflow-hidden z-0 print:hidden"
+      aria-hidden="true"
+    >
+      <svg
+        viewBox="0 0 1440 420"
+        preserveAspectRatio="xMidYMax slice"
+        className={`w-full h-[260px] sm:h-[360px] md:h-[430px] transition-colors duration-300 ${
+          isDark ? 'text-orange-200/20' : 'text-orange-950/15'
+        }`}
+        fill="currentColor"
+      >
+        <defs>
+          <mask id="landmarks-cutout">
+            <rect width="1440" height="420" fill="white" />
+            {/* Taj Mahal Arches */}
+            <path d="M 152 385 L 152 315 Q 175 280 198 315 L 198 385 Z" fill="black" />
+            <path d="M 122 365 L 122 332 Q 132 318 142 332 L 142 365 Z" fill="black" />
+            <path d="M 208 365 L 208 332 Q 218 318 228 332 L 228 365 Z" fill="black" />
+            <path d="M 124 312 L 124 292 Q 132 282 140 292 L 140 312 Z" fill="black" />
+            <path d="M 210 312 L 210 292 Q 218 282 226 292 L 226 312 Z" fill="black" />
+
+            {/* Eiffel Tower Cutouts */}
+            <path d="M 342 420 A 28 36 0 0 1 398 420 Z" fill="black" />
+            <polygon points="357,338 383,338 378,285 362,285" fill="black" />
+            <polygon points="365,268 375,268 372,185 368,185" fill="black" />
+
+            {/* Big Ben Clock Face */}
+            <circle cx="995" cy="212" r="14" fill="black" />
+
+            {/* Colosseum Arches */}
+            {[1068, 1090, 1112, 1134, 1156, 1178, 1200].map((x) => (
+              <g key={x}>
+                <path d={`M ${x} 405 L ${x} 378 A 6 6 0 0 1 ${x + 12} 378 L ${x + 12} 405 Z`} fill="black" />
+                <path d={`M ${x} 362 L ${x} 338 A 6 6 0 0 1 ${x + 12} 338 L ${x + 12} 362 Z`} fill="black" />
+                {x <= 1140 && (
+                  <path d={`M ${x} 322 L ${x} 302 A 6 6 0 0 1 ${x + 12} 302 L ${x + 12} 322 Z`} fill="black" />
+                )}
+              </g>
+            ))}
+          </mask>
+        </defs>
+
+        <g mask="url(#landmarks-cutout)">
+          {/* === TAJ MAHAL (Left - Prominent) === */}
+          <rect x="35" y="385" width="280" height="35" />
+          {/* Outer Left Minaret */}
+          <polygon points="48,385 52,218 62,218 66,385" />
+          <rect x="46" y="325" width="22" height="5" rx="2" />
+          <rect x="48" y="272" width="18" height="5" rx="2" />
+          <rect x="50" y="218" width="14" height="5" rx="2" />
+          <path d="M 50 218 Q 57 200 64 218 Z" />
+          <rect x="56" y="196" width="2" height="12" />
+          {/* Outer Right Minaret */}
+          <polygon points="284,385 288,218 298,218 302,385" />
+          <rect x="282" y="325" width="22" height="5" rx="2" />
+          <rect x="284" y="272" width="18" height="5" rx="2" />
+          <rect x="286" y="218" width="14" height="5" rx="2" />
+          <path d="M 286 218 Q 293 200 300 218 Z" />
+          <rect x="292" y="196" width="2" height="12" />
+          {/* Inner Minarets */}
+          <polygon points="88,385 91,252 98,252 101,385" />
+          <path d="M 90 252 Q 94.5 239 99 252 Z" />
+          <polygon points="249,385 252,252 259,252 262,385" />
+          <path d="M 251 252 Q 255.5 239 260 252 Z" />
+          {/* Main Mausoleum Structure */}
+          <rect x="108" y="272" width="134" height="113" />
+          <rect x="142" y="254" width="66" height="131" />
+          {/* Side Chhatri Domes */}
+          <path d="M 118 272 C 116 254, 122 244, 130 238 C 138 244, 144 254, 142 272 Z" />
+          <rect x="129" y="229" width="2" height="10" />
+          <path d="M 208 272 C 206 254, 212 244, 220 238 C 228 244, 234 254, 232 272 Z" />
+          <rect x="219" y="229" width="2" height="10" />
+          {/* Iconic Central Onion Dome */}
+          <path d="M 140 256 C 132 216, 146 184, 175 162 C 204 184, 218 216, 210 256 Z" />
+          <polygon points="173,164 175,132 177,164" />
+          <circle cx="175" cy="149" r="3" />
+
+          {/* === EIFFEL TOWER (Left-Center) === */}
+          <path d="M 322 420 Q 358 315 366 125 L 370 96 L 374 125 Q 382 315 418 420 Z" />
+          <rect x="336" y="340" width="68" height="8" rx="2" />
+          <rect x="350" y="270" width="40" height="7" rx="2" />
+          <rect x="361" y="135" width="18" height="6" rx="2" />
+
+          {/* === PYRAMIDS OF GIZA (Mid-Left) === */}
+          <polygon points="428,420 502,316 576,420" />
+          <polygon points="528,420 578,348 628,420" />
+
+          {/* === BIG BEN (Mid-Right) === */}
+          <rect x="974" y="232" width="42" height="188" />
+          <rect x="969" y="188" width="52" height="46" rx="2" />
+          <polygon points="972,188 995,112 1018,188" />
+          <rect x="994" y="96" width="2" height="18" />
+
+          {/* === COLOSSEUM (Right) === */}
+          <path d="M 1054 420 L 1054 288 Q 1105 282 1154 294 L 1166 322 L 1222 326 L 1222 420 Z" />
+
+          {/* === BURJ KHALIFA (Far Right) === */}
+          <rect x="1256" y="345" width="64" height="75" />
+          <rect x="1264" y="285" width="48" height="65" />
+          <rect x="1271" y="225" width="34" height="65" />
+          <rect x="1277" y="168" width="22" height="62" />
+          <rect x="1282" y="120" width="12" height="52" />
+          <polygon points="1285,120 1288,52 1291,120" />
+
+          {/* === JAPANESE PAGODA (Right Edge) === */}
+          <rect x="1356" y="365" width="52" height="55" />
+          <path d="M 1340 368 Q 1382 356 1424 368 L 1412 355 L 1352 355 Z" />
+          <rect x="1362" y="325" width="40" height="32" />
+          <path d="M 1348 328 Q 1382 318 1416 328 L 1406 316 L 1358 316 Z" />
+          <rect x="1368" y="290" width="28" height="28" />
+          <path d="M 1355 293 Q 1382 282 1409 293 L 1398 280 L 1366 280 Z" />
+          <polygon points="1380,280 1382,252 1384,280" />
+
+          {/* Ground Horizon Strip */}
+          <rect x="0" y="408" width="1440" height="12" />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 async function fetchPlaceImage(query) {
   if (!query) return null;
   try {
@@ -393,6 +517,11 @@ Return ONLY valid JSON matching this exact structure:
         <div className="fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-orange-500/15 via-slate-900/0 to-transparent pointer-events-none print:hidden" />
       )}
 
+      {/* Default World Landmark Buildings Silhouette Backdrop */}
+      {bgConfig.type === 'preset' && (
+        <WorldLandmarksBackdrop isDark={isDarkBg} />
+      )}
+
       {/* Minimal Orange Top Header */}
       <header className="relative z-20 bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-sm print:hidden">
         <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-2">
@@ -471,7 +600,7 @@ Return ONLY valid JSON matching this exact structure:
                 </div>
 
                 {/* Color Presets */}
-                <p className="text-xs font-semibold text-slate-500 mb-2">Minimal Colors</p>
+                <p className="text-xs font-semibold text-slate-500 mb-2">Minimal Colors (with Landmarks)</p>
                 <div className="grid grid-cols-5 gap-2 mb-4">
                   {BG_PRESETS.map((preset) => {
                     const isSelected =
@@ -598,7 +727,7 @@ Return ONLY valid JSON matching this exact structure:
 
               <form
                 onSubmit={handleSubmit}
-                className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-md border border-slate-200/80 p-6 sm:p-8 space-y-5"
+                className="bg-white/92 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 p-6 sm:p-8 space-y-5"
               >
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">
